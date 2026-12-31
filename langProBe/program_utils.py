@@ -249,12 +249,21 @@ def build_messages(
 
 
 def response_parsing(content: str) -> MCPCallList:
-    pattern = r'<tool>(.*?)<\/tool>'
-    matches = re.findall(pattern, content, re.DOTALL)
+    decoder = json.JSONDecoder()
+    opening_tag = re.compile(r'<tool>\s*')
+    closing_tag = re.compile(r'\s*</tool>')
     mcps = []
-    for match in matches:
-        # TODO: 错误处理
-        data = json.loads(match)
+    offset = 0
+    while True:
+        opening = opening_tag.search(content, offset)
+        if not opening or content.find('</tool>', opening.end()) == -1:
+            break
+        # A quoted argument may itself contain a closing tool tag.
+        data, end = decoder.raw_decode(content, opening.end())
+        closing = closing_tag.match(content, end)
+        if not closing:
+            raise json.JSONDecodeError("Expected </tool> after tool payload", content, end)
+        offset = closing.end()
         mcps.append(MCPCall(
             mcp_server_name=data['server_name'].strip(),
             mcp_tool_name=data['tool_name'].strip(),
